@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>貼地日常掃貨模擬器</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e272e;
+      --muted: #57606f;
+      --green: #00b894;
+      --green-dark: #009879;
+      --red: #ff4757;
+      --border: #dfe4ea;
+      --shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 60px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    /* Header */
+    .hero {
+      background: var(--card);
+      text-align: center;
+      padding: 26px 20px 20px;
+      margin-top: 20px;
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .avatar {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      margin: 0 auto 10px;
+      background: linear-gradient(135deg, #00b894, #00cec9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      box-shadow: 0 6px 16px rgba(0, 184, 148, 0.25);
+    }
+
+    .hero h1 {
+      font-size: 25px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* Sticky Balance Bar */
+    .balance-bar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: linear-gradient(135deg, #00b894, #0984e3);
+      color: #fff;
+      padding: 15px 20px;
+      margin: 16px 0;
+      border-radius: 12px;
+      box-shadow: 0 6px 20px rgba(0, 184, 148, 0.28);
+      text-align: center;
+    }
+
+    .balance-amount {
+      font-size: clamp(28px, 5vw, 42px);
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .balance-sub {
+      font-size: 14px;
+      opacity: 0.96;
+      margin-top: 6px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .btn-print-money {
+      background: #ffeaa7;
+      color: #2d3436;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      transition: transform 0.1s;
+    }
+
+    .btn-print-money:active {
+      transform: scale(0.95);
+    }
+
+    .progress-wrap {
+      width: 100%;
+      max-width: 560px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.32);
+      border-radius: 99px;
+      margin: 10px auto 0;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #ffeaa7;
+      border-radius: 99px;
+      transition: width 0.25s ease;
+    }
+
+    /* Controls */
+    .controls {
+      background: var(--card);
+      padding: 14px 16px;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: #f8f9fa;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .tab-btn.active {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text);
+    }
+
+    .search-sort {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .search-sort input,
+    .search-sort select {
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .btn-reset {
+      background: #dfe4ea;
+      color: var(--text);
+      border: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-reset:hover {
+      background: #ced6e0;
+    }
+
+    /* Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+      gap: 16px;
+    }
+
+    .item-card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 18px 16px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.15s ease;
+    }
+
+    .item-card:hover {
+      transform: translateY(-3px);
+    }
+
+    .item-tag {
+      font-size: 11px;
+      background: #f1f2f6;
+      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+
+    .item-emoji {
+      font-size: 48px;
+      margin: 6px 0 8px;
+      user-select: none;
+    }
+
+    .item-name {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .item-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      min-height: 18px;
+    }
+
+    .item-price {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--green-dark);
+      margin-bottom: 12px;
+    }
+
+    .buy-controls {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-sell,
+    .btn-buy {
+      border: none;
+      padding: 8px 0;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.08s;
+    }
+
+    .btn-sell {
+      background: var(--red);
+      color: #fff;
+    }
+
+    .btn-buy {
+      background: var(--green);
+      color: #fff;
+    }
+
+    .btn-sell:disabled,
+    .btn-buy:disabled {
+      background: #dfe4ea;
+      color: #a4b0be;
+      cursor: not-allowed;
+    }
+
+    .btn-sell:not(:disabled):active,
+    .btn-buy:not(:disabled):active {
+      transform: scale(0.96);
+    }
+
+    .qty-input {
+      width: 100%;
+      text-align: center;
+      padding: 8px 4px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .quick-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .btn-quick {
+      border: 1px solid var(--border);
+      background: #f8f9fa;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 2px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .btn-quick:hover:not(:disabled) {
+      background: #ffeaa7;
+      color: #2f3542;
+      border-color: #ffeaa7;
+    }
+
+    .btn-quick:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Receipt */
+    .receipt {
+      background: var(--card);
+      max-width: 660px;
+      margin: 28px auto 0;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .receipt h2 {
+      text-align: center;
+      font-size: 21px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 2px dashed var(--border);
+    }
+
+    .receipt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .receipt-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 12px;
+      font-size: 15px;
+      align-items: center;
+    }
+
+    .receipt-qty {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .receipt-cost {
+      color: var(--green-dark);
+      font-weight: 700;
+      text-align: right;
+      min-width: 100px;
+    }
+
+    .receipt-total {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 2px solid var(--text);
+      display: flex;
+      justify-content: space-between;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .receipt-total span:last-child {
+      color: var(--green-dark);
+    }
+
+    .empty-msg {
+      text-align: center;
+      color: var(--muted);
+      padding: 16px 0;
+    }
+
+    /* Win Banner */
+    .win-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+    }
+
+    .win-modal.show {
+      display: flex;
+    }
+
+    .win-box {
+      background: #fff;
+      max-width: 430px;
+      width: 100%;
+      padding: 30px 24px;
+      border-radius: 16px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+    }
+
+    .win-box h2 {
+      font-size: 24px;
+      margin: 10px 0;
+    }
+
+    .win-box p {
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .win-box button {
+      background: var(--green);
+      color: #fff;
+      border: none;
+      padding: 11px 24px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="avatar">🛍️</div>
+      <h1>貼地生活掃貨模擬器</h1>
+      <p>100% 貼近現實生活！由幾蚊飲食、超市買餸到家電代步車任你揀</p>
+    </header>
+
+    <div class="balance-bar">
+      <div class="balance-amount" id="balanceDisplay">$1,000,000</div>
+      <div class="balance-sub">
+        <span id="chineseUnit">剩餘 100 萬</span>
+        <span id="spentPercent">已花光：0.00%</span>
+        <button class="btn-print-money" id="addMoneyBtn">💵 唔夠洗？+100 萬</button>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="tabs" id="categoryTabs"></div>
+      <div class="search-sort">
+        <input type="text" id="searchInput" placeholder="搜尋（例如：冷氣、超市、汽車）..." />
+        <select id="sortSelect">
+          <option value="default">預設排序</option>
+          <option value="asc">價格由低至高</option>
+          <option value="desc">價格由高至低</option>
+        </select>
+        <button class="btn-reset" id="resetBtn">重置清單</button>
+      </div>
+    </div>
+
+    <main class="grid" id="itemsGrid"></main>
+
+    <section class="receipt">
+      <h2>🧾 你的現實購物收據</h2>
+      <div id="receiptContent" class="empty-msg">購物車仲係空嘅，去揀啲日常用品啦！</div>
+    </section>
+  </div>
+
+  <div class="win-modal" id="winModal">
+    <div class="win-box">
+      <div style="font-size: 56px;">🎉🛍️✨</div>
+      <h2>預算一蚊不剩，完美清零！</h2>
+      <p>你已經將所有資金精準分配到生活每一處，仲想繼續買可以按「+100 萬」加碼！</p>
+      <button id="closeWinBtn">繼續調整清單</button>
+    </div>
+  </div>
+
+  <script>
+    const BASE_MONEY = 1_000_000; // 預設 100 萬（貼地實用預算，可按掣 +100 萬）
+
+    const ITEMS = [
+      // 日常飲食 ($1 - $120)
+      { id: "water", name: "支裝蒸餾水", price: 1, emoji: "💧", cat: "日常飲食", desc: "便利店一支解渴" },
+      { id: "fishball", name: "咖哩魚蛋燒賣雙拼", price: 2, emoji: "🍢", cat: "日常飲食", desc: "街頭放學放工必食小食" },
+      { id: "breakfast", name: "茶餐廳沙嗲牛麵早餐", price: 5, emoji: "🍜", cat: "日常飲食", desc: "連牛油多士同熱奶茶" },
+      { id: "coffee", name: "手沖精品咖啡", price: 6, emoji: "☕", cat: "日常飲食", desc: "返工提神必備" },
+      { id: "lunchbox", name: "兩餸飯豪華加底", price: 7, emoji: "🍱", cat: "日常飲食", desc: "經濟實惠又飽肚" },
+      { id: "supermarket", name: "一星期超市買餸日用品", price: 85, emoji: "🛒", cat: "日常飲食", desc: "米、油、生果、紙巾一次過補貨" },
+      { id: "hotpot", name: "四人份手切肥牛火鍋", price: 120, emoji: "🍲", cat: "日常飲食", desc: "週末同屋企人打邊爐" },
+
+      // 家居生活 ($25 - $8,000)
+      { id: "bedsheet", name: "純棉四件套床上用品", price: 45, emoji: "🛏️", cat: "家居生活", desc: "舒服訓個好覺" },
+      { id: "ricecooker", name: "日本電飯煲", price: 110, emoji: "🍚", cat: "家居生活", desc: "煲出粒粒分明靚飯" },
+      { id: "vacuum", name: "無線吸塵機", price: 260, emoji: "🧹", cat: "家居生活", desc: "吸塵除蟎一機搞掂" },
+      { id: "aircon", name: "變頻冷暖分體式冷氣機", price: 580, emoji: "❄️", cat: "家居生活", desc: "連基本安裝，夏天救星" },
+      { id: "fridge", name: "雙門變頻雪櫃 + 洗衣機", price: 950, emoji: "🧺", cat: "家居生活", desc: "屋企日常必備大家電" },
+      { id: "sofa_bed", name: "全屋新傢俬同床褥組合", price: 2800, emoji: "🛋️", cat: "家居生活", desc: "梳化、飯枱、衣櫃一次過換新" },
+      { id: "renovation", name: "廚廁實用翻新工程", price: 8500, emoji: "🔨", cat: "家居生活", desc: "換喉管、鋪磚、整新廚櫃" },
+
+      // 數碼電子 ($30 - $1,800)
+      { id: "powerbank", name: "磁吸無線尿袋 10000mAh", price: 35, emoji: "🔋", cat: "數碼電子", desc: "出街唔怕電話無電" },
+      { id: "airpods", name: "降噪無線藍牙耳機", price: 180, emoji: "🎧", cat: "數碼電子", desc: "搭車聽歌隔絕噪音" },
+      { id: "switch", name: "家用遊戲機連兩隻手掣", price: 320, emoji: "🎮", cat: "數碼電子", desc: "放假同朋友屋企打機" },
+      { id: "ipad", name: "平板電腦連觸控筆", price: 550, emoji: "📱", cat: "數碼電子", desc: "睇片、畫畫、做筆記" },
+      { id: "iphone", name: "新款智能手機 256GB", price: 999, emoji: "📲", cat: "數碼電子", desc: "影相拍片流暢順滑" },
+      { id: "laptop", name: "輕薄文書及剪片手提電腦", price: 1450, emoji: "💻", cat: "數碼電子", desc: "返工學習都夠用幾年" },
+
+      // 健康旅遊進修 ($200 - $6,000)
+      { id: "dental", name: "全面身體檢查 + 洗牙套餐", price: 320, emoji: "🩺", cat: "健康進修", desc: "每年定期檢查最實際" },
+      { id: "gym", name: "一年健身室會籍", price: 680, emoji: "🏋️", cat: "健康進修", desc: "放工做運動保持健康" },
+      { id: "japan", name: "日本東京大阪 7 日自由行", price: 1600, emoji: "🗾", cat: "健康進修", desc: "包機票酒店同食買玩" },
+      { id: "europe", name: "歐洲 12 日深度遊", price: 4200, emoji: "✈️", cat: "健康進修", desc: "瑞士、意大利經典行程" },
+      { id: "course", name: "專業技能進修證書課程", price: 5500, emoji: "🎓", cat: "健康進修", desc: "進修增值提升人工" },
+
+      // 實用代步車 ($4,500 - $38,000)
+      { id: "used_small", name: "二手日本省油揭背小車", price: 5500, emoji: "🚗", cat: "實用代步", desc: "牌費平、油耗低，新手練車一流" },
+      { id: "used_mpv", name: "二手日本家庭七人車", price: 13500, emoji: "🚐", cat: "實用代步", desc: "接載父母小朋友最方便" },
+      { id: "new_hybrid", name: "全新混能省油家庭房車", price: 26000, emoji: "🚙", cat: "實用代步", desc: "慳油耐用，日常返工買餸夠晒用" },
+      { id: "new_ev", name: "全新純電家庭 SUV", price: 38000, emoji: "🚘", cat: "實用代步", desc: "免入油費、空間寬敞實用" }
+    ];
+
+    const state = {
+      totalBudget: BASE_MONEY,
+      quantities: {},
+      category: "全部",
+      search: "",
+      sort: "default",
+      displayedBalance: BASE_MONEY,
+      celebrated: false
+    };
+
+    const categories = ["全部", ...new Set(ITEMS.map(i => i.cat))];
+
+    function getSpent() {
+      let total = 0;
+      for (const item of ITEMS) {
+        total += (state.quantities[item.id] || 0) * item.price;
+      }
+      return total;
+    }
+
+    function getRemaining() {
+      return state.totalBudget - getSpent();
+    }
+
+    function formatMoney(num) {
+      return "$" + Math.round(num).toLocaleString("en-US");
+    }
+
+    function formatChineseBig(num) {
+      const yi = num / 100_000_000;
+      if (yi >= 1) {
+        return `剩餘約 ${yi.toLocaleString("en-US", { maximumFractionDigits: 2 })} 億`;
+      }
+      const wan = num / 10_000;
+      if (wan >= 1) {
+        return `剩餘約 ${wan.toLocaleString("en-US", { maximumFractionDigits: 2 })} 萬`;
+      }
+      return `剩餘 ${num.toLocaleString("en-US")} 元`;
+    }
+
+    let animFrame = null;
+    function updateBalanceUI() {
+      const target = getRemaining();
+      const spent = getSpent();
+      const pct = (spent / state.totalBudget) * 100;
+
+      document.getElementById("chineseUnit").textContent = formatChineseBig(target);
+      document.getElementById("spentPercent").textContent = `已花光：${pct.toFixed(2)}%`;
+      document.getElementById("progressFill").style.width = `${Math.min(100, pct)}%`;
+
+      if (target === 0 && !state.celebrated) {
+        state.celebrated = true;
+        document.getElementById("winModal").classList.add("show");
+      } else if (target > 0) {
+        state.celebrated = false;
+      }
+
+      if (animFrame) cancelAnimationFrame(animFrame);
+      const start = state.displayedBalance;
+      const diff = target - start;
+      const duration = 200;
+      const startTime = performance.now();
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        state.displayedBalance = start + diff * eased;
+        document.getElementById("balanceDisplay").textContent = formatMoney(state.displayedBalance);
+        if (t < 1) {
+          animFrame = requestAnimationFrame(step);
+        } else {
+          state.displayedBalance = target;
+          document.getElementById("balanceDisplay").textContent = formatMoney(target);
+        }
+      }
+      animFrame = requestAnimationFrame(step);
+    }
+
+    function setQuantity(id, newQty) {
+      const item = ITEMS.find(i => i.id === id);
+      if (!item) return;
+
+      const currentQty = state.quantities[id] || 0;
+      const otherSpent = getSpent() - currentQty * item.price;
+      const maxAffordable = Math.floor((state.totalBudget - otherSpent) / item.price);
+
+      const clamped = Math.max(0, Math.min(maxAffordable, Math.floor(Number(newQty) || 0)));
+      state.quantities[id] = clamped;
+
+      updateBalanceUI();
+      renderGrid();
+      renderReceipt();
+    }
+
+    function renderTabs() {
+      const wrap = document.getElementById("categoryTabs");
+      wrap.innerHTML = categories.map(cat => `
+        <button class="tab-btn ${state.category === cat ? "active" : ""}" data-cat="${cat}">
+          ${cat}
+        </button>
+      `).join("");
+
+      wrap.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.category = btn.dataset.cat;
+          renderTabs();
+          renderGrid();
+        });
+      });
+    }
+
+    function renderGrid() {
+      const remaining = getRemaining();
+      let list = ITEMS.filter(item => {
+        const matchCat = state.category === "全部" || item.cat === state.category;
+        const kw = state.search.trim().toLowerCase();
+        const matchKw = !kw || item.name.toLowerCase().includes(kw) || item.desc.toLowerCase().includes(kw);
+        return matchCat && matchKw;
+      });
+
+      if (state.sort === "asc") list = [...list].sort((a, b) => a.price - b.price);
+      if (state.sort === "desc") list = [...list].sort((a, b) => b.price - a.price);
+
+      const grid = document.getElementById("itemsGrid");
+      grid.innerHTML = list.map(item => {
+        const qty = state.quantities[item.id] || 0;
+        const canBuyOne = remaining >= item.price;
+        const maxCanAdd = Math.floor(remaining / item.price);
+
+        return `
+          <div class="item-card">
+            <div>
+              <div style="display:flex; justify-content:flex-end;">
+                <span class="item-tag">${item.cat}</span>
+              </div>
+              <div class="item-emoji">${item.emoji}</div>
+              <div class="item-name">${item.name}</div>
+              <div class="item-desc">${item.desc}</div>
+              <div class="item-price">${formatMoney(item.price)}</div>
+            </div>
+            <div>
+              <div class="buy-controls">
+                <button class="btn-sell" data-action="sell" data-id="${item.id}" ${qty <= 0 ? "disabled" : ""}>減少</button>
+                <input class="qty-input" type="number" min="0" value="${qty}" data-id="${item.id}" />
+                <button class="btn-buy" data-action="buy" data-id="${item.id}" ${!canBuyOne ? "disabled" : ""}>購買</button>
+              </div>
+              <div class="quick-row">
+                <button class="btn-quick" data-action="add5" data-id="${item.id}" ${maxCanAdd < 5 ? "disabled" : ""}>+5</button>
+                <button class="btn-quick" data-action="add10" data-id="${item.id}" ${maxCanAdd < 10 ? "disabled" : ""}>+10</button>
+                <button class="btn-quick" data-action="add50" data-id="${item.id}" ${maxCanAdd < 50 ? "disabled" : ""}>+50</button>
+                <button class="btn-quick" data-action="max" data-id="${item.id}" ${maxCanAdd <= 0 ? "disabled" : ""}>全掃</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("button[data-action]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.id;
+          const act = btn.dataset.action;
+          const cur = state.quantities[id] || 0;
+          const item = ITEMS.find(i => i.id === id);
+          const maxAdd = Math.floor(getRemaining() / item.price);
+
+          if (act === "sell") setQuantity(id, cur - 1);
+          if (act === "buy") setQuantity(id, cur + 1);
+          if (act === "add5") setQuantity(id, cur + 5);
+          if (act === "add10") setQuantity(id, cur + 10);
+          if (act === "add50") setQuantity(id, cur + 50);
+          if (act === "max") setQuantity(id, cur + maxAdd);
+        });
+      });
+
+      grid.querySelectorAll(".qty-input").forEach(inp => {
+        inp.addEventListener("change", () => {
+          setQuantity(inp.dataset.id, inp.value);
+        });
+      });
+    }
+
+    function renderReceipt() {
+      const box = document.getElementById("receiptContent");
+      const bought = ITEMS.filter(i => (state.quantities[i.id] || 0) > 0);
+
+      if (bought.length === 0) {
+        box.className = "empty-msg";
+        box.innerHTML = "購物車仲係空嘅，去揀啲日常用品啦！";
+        return;
+      }
+
+      box.className = "";
+      const rows = bought.map(item => {
+        const qty = state.quantities[item.id];
+        const sub = qty * item.price;
+        return `
+          <div class="receipt-row">
+            <span>${item.emoji} ${item.name}</span>
+            <span class="receipt-qty">x ${qty.toLocaleString("en-US")}</span>
+            <span class="receipt-cost">${formatMoney(sub)}</span>
+          </div>
+        `;
+      }).join("");
+
+      box.innerHTML = `
+        <div class="receipt-list">${rows}</div>
+        <div class="receipt-total">
+          <span>總消費金額</span>
+          <span>${formatMoney(getSpent())}</span>
+        </div>
+      `;
+    }
+
+    document.getElementById("addMoneyBtn").addEventListener("click", () => {
+      state.totalBudget += BASE_MONEY;
+      updateBalanceUI();
+      renderGrid();
+    });
+
+    document.getElementById("searchInput").addEventListener("input", e => {
+      state.search = e.target.value;
+      renderGrid();
+    });
+
+    document.getElementById("sortSelect").addEventListener("change", e => {
+      state.sort = e.target.value;
+      renderGrid();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      state.totalBudget = BASE_MONEY;
+      state.quantities = {};
+      state.celebrated = false;
+      updateBalanceUI();
+      renderGrid();
+      renderReceipt();
+    });
+
+    document.getElementById("closeWinBtn").addEventListener("click", () => {
+      document.getElementById("winModal").classList.remove("show");
+    });
+
+    renderTabs();
+    renderGrid();
+    renderReceipt();
+  </script>
+</body>
+</html>

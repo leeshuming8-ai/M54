@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Last One Standing</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <h1>Last One Standing</h1>
+  <p class="subtitle">Vote for your favorite character - only one will be the champion towards the end!</p>
+  <p id="status" class="subtitle status-box" aria-live="polite"></p>
+
+  <div id="game">
+    <!-- Card 1 -->
+    <div class="card">
+      <img id="char1-img" src="assets/Steve.png" alt="Character 1" />
+      <h2 id="char1-name">Minecraft Steve</h2>
+      <button id="vote1">Vote</button>
+    </div>
+
+    <!-- Card 2 -->
+    <div class="card">
+      <img id="char2-img" src="assets/El_Primo.png" alt="Character 2" />
+      <h2 id="char2-name">El Primo</h2>
+      <button id="vote2">Vote</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

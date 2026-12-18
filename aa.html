@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Metro Dual Racer &amp; Walk</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #070b14;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: #f8fafc;
+            user-select: none;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        canvas.view-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .hud-glass {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+        }
+        .touch-pad {
+            touch-action: manipulation;
+        }
+        .touch-pad:active, .touch-pad.active {
+            transform: scale(0.94);
+            background-color: rgba(56, 189, 248, 0.35) !important;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen overflow-hidden bg-slate-950">
+
+    <!-- MAIN FORWARD-PERSPECTIVE VIEWPORT CONTAINER -->
+    <div id="viewportsWrapper" class="relative w-full h-full flex flex-col md:flex-row">
+        <!-- Player 1 Forward Viewport (Full screen in Solo+NPC mode, Left/Top split in Dual 2P mode) -->
+        <div id="p1ViewportBox" class="relative w-full h-full overflow-hidden border-slate-800">
+            <canvas id="p1Canvas" class="view-canvas"></canvas>
+
+            <!-- Player 1 Top-Left HUD -->
+            <div class="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[92%]">
+                <div class="hud-glass rounded-2xl px-3.5 py-2 flex flex-wrap items-center gap-2.5 shadow-xl">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-sky-500/25 border border-sky-400/50 text-sky-300 text-xs font-extrabold tracking-wider">
+                        P1 · WASD
+                    </span>
+                    <span id="p1ModeBadge" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold">
+                        🚶 ON FOOT
+                    </span>
+                    <span id="p1CarLabel" class="text-xs font-bold text-slate-300 hidden sm:inline">No Car</span>
+                </div>
+
+                <!-- Player 1 Race Standings & Lap Box -->
+                <div id="p1RaceBox" class="hud-glass rounded-2xl px-3.5 py-2 shadow-xl flex items-center gap-4 text-xs">
+                    <div>
+                        <div class="text-[10px] font-bold uppercase text-amber-400">POS</div>
+                        <div id="p1PosText" class="mono text-lg font-extrabold text-white">1st<span class="text-xs text-slate-400">/5</span></div>
+                    </div>
+                    <div class="border-l border-slate-700/80 pl-3">
+                        <div class="text-[10px] font-bold uppercase text-sky-400">LAP</div>
+                        <div id="p1LapText" class="mono text-lg font-extrabold text-white">1<span class="text-xs text-slate-400">/3</span></div>
+                    </div>
+                    <div class="border-l border-slate-700/80 pl-3">
+                        <div class="text-[10px] font-bold uppercase text-emerald-400">TIME</div>
+                        <div id="p1TimeText" class="mono text-sm font-bold text-emerald-300">0.00s</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Player 1 Context Action Prompt -->
+            <div id="p1Prompt" class="hidden absolute top-28 left-1/2 -translate-x-1/2 z-20 hud-glass px-4 py-2 rounded-2xl border-sky-400/60 shadow-2xl text-xs font-extrabold text-white flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-sky-400 text-slate-950 mono">E</span>
+                <span id="p1PromptText">Enter Car</span>
+            </div>
+
+            <!-- Player 1 Bottom Speedometer / Walk Stamina HUD -->
+            <div class="absolute bottom-3 left-3 z-20 hud-glass rounded-2xl px-3.5 py-2.5 shadow-xl min-w-[175px]">
+                <div class="flex items-baseline justify-between gap-3">
+                    <div>
+                        <div id="p1MeterLabel" class="text-[10px] font-bold uppercase text-slate-400">WALK PACE</div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="p1SpeedVal" class="mono text-2xl font-extrabold text-white">0</span>
+                            <span id="p1SpeedUnit" class="text-[11px] font-bold text-slate-400">KM/H</span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] font-bold uppercase text-cyan-300">BOOST</div>
+                        <div id="p1BoostVal" class="mono text-sm font-extrabold text-cyan-300">100%</div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-1.5 border border-slate-800">
+                    <div id="p1BoostBar" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-75" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Player 2 Forward Viewport (Active when 2-Player Dual Mode is toggled ON) -->
+        <div id="p2ViewportBox" class="hidden relative w-full h-full overflow-hidden border-t-2 md:border-t-0 md:border-l-2 border-amber-400/50">
+            <canvas id="p2Canvas" class="view-canvas"></canvas>
+
+            <!-- Player 2 Top-Left HUD -->
+            <div class="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[92%]">
+                <div class="hud-glass rounded-2xl px-3.5 py-2 flex flex-wrap items-center gap-2.5 shadow-xl">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-amber-500/25 border border-amber-400/50 text-amber-300 text-xs font-extrabold tracking-wider">
+                        P2 · ARROWS
+                    </span>
+                    <span id="p2ModeBadge" class="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold">
+                        🚶 ON FOOT
+                    </span>
+                    <span id="p2CarLabel" class="text-xs font-bold text-slate-300 hidden sm:inline">No Car</span>
+                </div>
+
+                <!-- Player 2 Race Standings & Lap Box -->
+                <div id="p2RaceBox" class="hud-glass rounded-2xl px-3.5 py-2 shadow-xl flex items-center gap-4 text-xs">
+                    <div>
+                        <div class="text-[10px] font-bold uppercase text-amber-400">POS</div>
+                        <div id="p2PosText" class="mono text-lg font-extrabold text-white">2nd<span class="text-xs text-slate-400">/5</span></div>
+                    </div>
+                    <div class="border-l border-slate-700/80 pl-3">
+                        <div class="text-[10px] font-bold uppercase text-sky-400">LAP</div>
+                        <div id="p2LapText" class="mono text-lg font-extrabold text-white">1<span class="text-xs text-slate-400">/3</span></div>
+                    </div>
+                    <div class="border-l border-slate-700/80 pl-3">
+                        <div class="text-[10px] font-bold uppercase text-emerald-400">TIME</div>
+                        <div id="p2TimeText" class="mono text-sm font-bold text-emerald-300">0.00s</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Player 2 Context Action Prompt -->
+            <div id="p2Prompt" class="hidden absolute top-28 left-1/2 -translate-x-1/2 z-20 hud-glass px-4 py-2 rounded-2xl border-amber-400/60 shadow-2xl text-xs font-extrabold text-white flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 mono">ENTER / /</span>
+                <span id="p2PromptText">Enter Car</span>
+            </div>
+
+            <!-- Player 2 Bottom Speedometer / Walk Stamina HUD -->
+            <div class="absolute bottom-3 left-3 z-20 hud-glass rounded-2xl px-3.5 py-2.5 shadow-xl min-w-[175px]">
+                <div class="flex items-baseline justify-between gap-3">
+                    <div>
+                        <div id="p2MeterLabel" class="text-[10px] font-bold uppercase text-slate-400">WALK PACE</div>
+                        <div class="flex items-baseline gap-1">
+                            <span id="p2SpeedVal" class="mono text-2xl font-extrabold text-white">0</span>
+                            <span id="p2SpeedUnit" class="text-[11px] font-bold text-slate-400">KM/H</span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] font-bold uppercase text-amber-300">BOOST</div>
+                        <div id="p2BoostVal" class="mono text-sm font-extrabold text-amber-300">100%</div>
+                    </div>
+                </div>
+                <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-1.5 border border-slate-800">
+                    <div id="p2BoostBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-75" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOP-CENTER / TOP-RIGHT GLOBAL COMMAND BAR -->
+    <div class="fixed top-3 right-3 z-30 flex flex-col items-end gap-2">
+        <div class="hud-glass rounded-2xl px-3 py-2 shadow-2xl flex flex-wrap items-center gap-2">
+            <button id="toggle2pBtn" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold transition cursor-pointer">
+                👥 2P Split: OFF
+            </button>
+            <button id="startRaceBtn" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+                🏁 Start Race [R]
+            </button>
+            <button id="soundBtn" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sm cursor-pointer" title="Toggle Web Audio">
+                🔊
+            </button>
+        </div>
+
+        <!-- Live Leaderboard Standings Card -->
+        <div id="leaderboardCard" class="hud-glass rounded-2xl px-3.5 py-2.5 shadow-xl min-w-[185px] text-xs">
+            <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+                <span>LIVE STANDINGS</span>
+                <span id="raceStateLabel" class="text-amber-400">FREE ROAM</span>
+            </div>
+            <div id="standingsList" class="space-y-1 mono text-[11px]"></div>
+        </div>
+    </div>
+
+    <!-- BOTTOM-RIGHT CONTROLS GUIDE & QUICK TOUCH BUTTONS -->
+    <div class="fixed bottom-3 right-3 z-30 flex flex-col items-end gap-2 pointer-events-none">
+        <div class="hidden lg:flex hud-glass rounded-2xl px-3.5 py-2 shadow-xl items-center gap-3 text-[11px] text-slate-300 pointer-events-auto">
+            <span><strong class="text-sky-300">P1:</strong> WASD · <strong class="text-sky-300">E</strong> Walk/Drive · <strong class="text-sky-300">Shift</strong> Boost</span>
+            <span class="text-slate-600">|</span>
+            <span><strong class="text-amber-300">P2:</strong> Arrows · <strong class="text-amber-300">Enter / /</strong> Walk/Drive · <strong class="text-amber-300">M</strong> Boost</span>
+            <span class="text-slate-600">|</span>
+            <span><strong class="text-emerald-300">R</strong> Race</span>
+        </div>
+
+        <!-- Touch / Quick Action Bar for Mobile/Tablet -->
+        <div class="flex lg:hidden items-center gap-1.5 pointer-events-auto">
+            <button data-hold="KeyW" class="touch-pad hud-glass w-11 h-11 rounded-xl font-extrabold text-sm">W</button>
+            <button data-hold="KeyA" class="touch-pad hud-glass w-11 h-11 rounded-xl font-extrabold text-sm">A</button>
+            <button data-hold="KeyS" class="touch-pad hud-glass w-11 h-11 rounded-xl font-extrabold text-sm">S</button>
+            <button data-hold="KeyD" class="touch-pad hud-glass w-11 h-11 rounded-xl font-extrabold text-sm">D</button>
+            <button id="quickP1ActionBtn" class="touch-pad hud-glass px-3 h-11 rounded-xl font-extrabold text-xs text-sky-300 border-sky-400/40">E: P1</button>
+        </div>
+    </div>
+
+    <!-- RACE FINISH BANNER MODAL -->
+    <div id="finishModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-md z-40 items-center justify-center p-4">
+        <div class="hud-glass border-amber-400/50 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+            <div class="text-4xl mb-2">🏆</div>
+            <h2 id="finishTitle" class="text-2xl font-extrabold text-white">Race Complete!</h2>
+            <p id="finishSummary" class="text-xs text-slate-300 mt-1 mb-4">Final circuit standings</p>
+            <div id="finishStandings" class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 mb-5 space-y-1.5 text-left mono text-xs"></div>
+            <div class="flex gap-3">
+                <button id="closeFinishBtn" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
+                    Keep Roaming
+                </button>
+                <button id="restartRaceBtn" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer">
+                    Race Again [R]
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST BANNER -->
+    <div id="toastMsg" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hud-glass border-sky-400/50 px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200">
+        Toast
+    </div>
+
+    <script>
+        /**
+         * METRO DUAL RACER & WALK
+         * Forward-looking 2.5D/3D-illusion street racing & walking game with:
+         * - Forward perspective camera looking down the road/street ahead (never bird's-eye roof view)
+         * - Player 1 (WASD + E + Shift) & Player 2 (Arrow Keys + Enter/Slash + M)
+         * - NPC racers rendered in forward perspective with overtaking, laps, and live standings
+         * - Seamless walk <-> drive transitions near parked cars
+         * - Synthesized Web Audio sound effects (engine, tire screech, footsteps, race cues)
+         */
+
+        // =========================================================
+        // 1. SYNTHESIZED WEB AUDIO SOUND ENGINE
+        // =========================================================
+        class SoundSystem {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.ready = false;
+                this.osc = null;
+                this.gain = null;
+            }
+
+            unlock() {
+                if (this.ready) {
+                    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                    return;
+                }
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+
+                this.osc = this.ctx.createOscillator();
+                this.gain = this.ctx.createGain();
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 240;
+
+                this.osc.type = 'sawtooth';
+                this.osc.frequency.value = 48;
+                this.gain.gain.value = 0.0001;
+
+                this.osc.connect(filter);
+                filter.connect(this.gain);
+                this.gain.connect(this.ctx.destination);
+                this.osc.start();
+                this.ready = true;
+            }
+
+            updateEngine(active, speedNorm, boosting) {
+                if (!this.ready || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                if (this.muted || !active) {
+                    this.gain.gain.setTargetAtTime(0.0001, now, 0.08);
+                    return;
+                }
+                const freq = 46 + speedNorm * 95 + (boosting ? 32 : 0);
+                this.osc.frequency.setTargetAtTime(freq, now, 0.06);
+                this.gain.gain.setTargetAtTime(0.045 + speedNorm * 0.045, now, 0.08);
+            }
+
+            playStep() {
+                if (this.muted || !this.ready) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(125 + Math.random() * 30, now);
+                osc.frequency.exponentialRampToValueAtTime(48, now + 0.05);
+                gain.gain.setValueAtTime(0.045, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            }
+
+            playAction(enter = true) {
+                if (this.muted) return;
+                this.unlock();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(enter ? 210 : 310, now);
+                osc.frequency.exponentialRampToValueAtTime(enter ? 360 : 165, now + 0.09);
+                gain.gain.setValueAtTime(0.13, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            }
+
+            playTone(freq = 520, duration = 0.18, type = 'square') {
+                if (this.muted) return;
+                this.unlock();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration + 0.01);
+            }
+        }
+
+        const sound = new SoundSystem();
+
+        // =========================================================
+        // 2. CLOSED CIRCUIT & WORLD DEFINITIONS
+        // =========================================================
+        // Smooth closed loop around the city & racing boulevard
+        const TRACK_POINTS = [
+            { x: 0,     y: 0 },
+            { x: 900,   y: 0 },
+            { x: 1650,  y: 260 },
+            { x: 1950,  y: 950 },
+            { x: 1680,  y: 1720 },
+            { x: 920,   y: 2020 },
+            { x: 120,   y: 1960 },
+            { x: -560,  y: 1580 },
+            { x: -720,  y: 840 },
+            { x: -460,  y: 180 }
+        ];
+
+        const ROAD_HALF_WIDTH = 250;
+        const TOTAL_LAPS = 3;
+
+        // Precompute segment lengths & total lap length for accurate progress & standings
+        const trackSegments = [];
+        let totalTrackLength = 0;
+        for (let i = 0; i < TRACK_POINTS.length; i++) {
+            const a = TRACK_POINTS[i];
+            const b = TRACK_POINTS[(i + 1) % TRACK_POINTS.length];
+            const len = Math.hypot(b.x - a.x, b.y - a.y);
+            const heading = Math.atan2(b.y - a.y, b.x - a.x);
+            trackSegments.push({ a, b, len, heading, startDist: totalTrackLength });
+            totalTrackLength += len;
+        }
+
+        function projectOntoTrack(x, y) {
+            let bestDistSq = Infinity;
+            let bestSegIdx = 0;
+            let bestT = 0;
+            let bestAlong = 0;
+            let bestLat = 0;
+            let bestHeading = 0;
+
+            for (let i = 0; i < trackSegments.length; i++) {
+                const seg = trackSegments[i];
+                const abx = seg.b.x - seg.a.x;
+                const aby = seg.b.y - seg.a.y;
+                const apx = x - seg.a.x;
+                const apy = y - seg.a.y;
+                const t = Math.max(0, Math.min(1, (apx * abx + apy * aby) / (seg.len * seg.len || 1)));
+                const px = seg.a.x + abx * t;
+                const py = seg.a.y + aby * t;
+                const dx = x - px;
+                const dy = y - py;
+                const dSq = dx * dx + dy * dy;
+
+                if (dSq < bestDistSq) {
+                    bestDistSq = dSq;
+                    bestSegIdx = i;
+                    bestT = t;
+                    bestAlong = seg.startDist + t * seg.len;
+                    bestHeading = seg.heading;
+
+                    // Signed lateral offset relative to forward direction
+                    const fx = Math.cos(seg.heading);
+                    const fy = Math.sin(seg.heading);
+                    const rx = -fy;
+                    const ry = fx;
+                    bestLat = dx * rx + dy * ry;
+                }
+            }
+
+            return {
+                segIdx: bestSegIdx,
+                t: bestT,
+                along: bestAlong,
+                lateral: bestLat,
+                heading: bestHeading,
+                distFromCenter: Math.sqrt(bestDistSq)
+            };
+        }
+
+        // Roadside props & buildings placed along the circuit
+        const WORLD_PROPS = [];
+        for (let i = 0; i < 42; i++) {
+            const frac = i / 42;
+            const targetDist = frac * totalTrackLength;
+            let seg = trackSegments[0];
+            for (const s of trackSegments) {
+                if (targetDist >= s.startDist && targetDist <= s.startDist + s.len) {
+                    seg = s;
+                    break;
+                }
+            }
+            const localT = (targetDist - seg.startDist) / (seg.len || 1);
+            const cx = seg.a.x + (seg.b.x - seg.a.x) * localT;
+            const cy = seg.a.y + (seg.b.y - seg.a.y) * localT;
+            const side = i % 2 === 0 ? 1 : -1;
+            const rx = -Math.sin(seg.heading) * side;
+            const ry = Math.cos(seg.heading) * side;
+            const offset = ROAD_HALF_WIDTH + 95 + (i % 3) * 45;
+
+            WORLD_PROPS.push({
+                x: cx + rx * offset,
+                y: cy + ry * offset,
+                kind: i % 3 === 0 ? 'building' : 'tree',
+                color: i % 6 === 0 ? '#38bdf8' : (i % 3 === 0 ? '#f59e0b' : '#22c55e'),
+                height: i % 3 === 0 ? 140 + (i % 4) * 35 : 75
+            });
+        }
+
+        // =========================================================
+        // 3. PLAYERS, PARKED CARS & NPC RACERS
+        // =========================================================
+        const CAR_MODELS = [
+            { id: 'nova',   name: 'Nova GT Coupe',   color: '#38bdf8', topSpeed: 235, accel: 155, steer: 2.35 },
+            { id: 'fury',   name: 'Viper Drift R',   color: '#f43f5e', topSpeed: 255, accel: 175, steer: 2.55 },
+            { id: 'apex',   name: 'Apex Turbo S',    color: '#eab308', topSpeed: 275, accel: 195, steer: 2.45 },
+            { id: 'pulse',  name: 'Pulse Street X',  color: '#10b981', topSpeed: 245, accel: 165, steer: 2.40 }
+        ];
+
+        let cars = [];
+        let npcs = [];
+
+        function createRacerEntity(id, name, color, isPlayer, playerNum, startAlong, lateralOffset, topSpeed, accel, steer) {
+            // Position entity along track segment
+            let seg = trackSegments[0];
+            for (const s of trackSegments) {
+                if (startAlong >= s.startDist && startAlong <= s.startDist + s.len) {
+                    seg = s;
+                    break;
+                }
+            }
+            const t = (startAlong - seg.startDist) / (seg.len || 1);
+            const baseX = seg.a.x + (seg.b.x - seg.a.x) * t;
+            const baseY = seg.a.y + (seg.b.y - seg.a.y) * t;
+            const rx = -Math.sin(seg.heading);
+            const ry = Math.cos(seg.heading);
+
+            return {
+                id,
+                name,
+                color,
+                isPlayer,
+                playerNum,
+                x: baseX + rx * lateralOffset,
+                y: baseY + ry * lateralOffset,
+                angle: seg.heading,
+                speed: 0,
+                topSpeed,
+                accel,
+                steer,
+                boost: 100,
+                lap: 1,
+                along: startAlong,
+                lastAlong: startAlong,
+                totalProgress: startAlong,
+                finished: false,
+                finishTime: null,
+                // NPC specific AI parameters
+                targetLateral: lateralOffset,
+                aiTimer: Math.random() * 3,
+                skillMult: 0.90 + Math.random() * 0.14
+            };
+        }
+
+        function createPlayerState(playerNum, name, startX, startY, startAngle) {
+            return {
+                playerNum,
+                name,
+                x: startX,
+                y: startY,
+                angle: startAngle,
+                speed: 0,
+                walkPhase: 0,
+                stamina: 100,
+                car: null, // null = walking on foot; car object = driving
+                lap: 1,
+                along: 0,
+                lastAlong: 0,
+                totalProgress: 0,
+                finished: false,
+                finishTime: null
+            };
+        }
+
+        const p1 = createPlayerState(1, 'Player 1', 120, 75, 0);
+        const p2 = createPlayerState(2, 'Player 2', 120, -75, 0);
+
+        function initEntities() {
+            // Parked cars placed along the boulevard & starting straight so players can walk up and enter
+            cars = [
+                createRacerEntity('car1', CAR_MODELS[0].name, CAR_MODELS[0].color, false, 0, 240, -65, CAR_MODELS[0].topSpeed, CAR_MODELS[0].accel, CAR_MODELS[0].steer),
+                createRacerEntity('car2', CAR_MODELS[1].name, CAR_MODELS[1].color, false, 0, 240, 65, CAR_MODELS[1].topSpeed, CAR_MODELS[1].accel, CAR_MODELS[1].steer),
+                createRacerEntity('car3', CAR_MODELS[2].name, CAR_MODELS[2].color, false, 0, 520, -65, CAR_MODELS[2].topSpeed, CAR_MODELS[2].accel, CAR_MODELS[2].steer),
+                createRacerEntity('car4', CAR_MODELS[3].name, CAR_MODELS[3].color, false, 0, 520, 65, CAR_MODELS[3].topSpeed, CAR_MODELS[3].accel, CAR_MODELS[3].steer)
+            ];
+
+            // Put P1 & P2 in cars initially or let them start near cars; let's start both near cars on foot or driving so both walk & drive are immediately clear!
+            // Starting on foot right beside the first two cars makes walking + entering cars super immediate, while 'Start Race [R]' places racers on the grid!
+            p1.x = 180;
+            p1.y = -25;
+            p1.angle = 0;
+            p1.car = null;
+
+            p2.x = 180;
+            p2.y = 25;
+            p2.angle = 0;
+            p2.car = null;
+
+            // NPC Racers competing on the circuit
+            npcs = [
+                createRacerEntity('npc1', 'Apex Bot', '#f97316', false, 0, 320, -85, 248, 165, 2.4),
+                createRacerEntity('npc2', 'Drift AI', '#a855f7', false, 0, 320, 0,   258, 172, 2.45),
+                createRacerEntity('npc3', 'Turbo NPC', '#ec4899', false, 0, 320, 85,  242, 160, 2.35)
+            ];
+        }
+
+        // =========================================================
+        // 4. RACE STATE & DUAL PLAYER MODE
+        // =========================================================
+        let twoPlayerMode = false;
+        const race = {
+            active: false,
+            countdown: 0,
+            elapsed: 0
+        };
+
+        function startRace() {
+            sound.unlock();
+            sound.playTone(660, 0.16, 'triangle');
+
+            race.active = true;
+            race.countdown = 3.0;
+            race.elapsed = 0;
+
+            // Ensure P1 is driving a car on the starting grid
+            if (!p1.car) {
+                p1.car = cars[0];
+            }
+            p1.car.x = 140;
+            p1.car.y = -75;
+            p1.car.angle = 0;
+            p1.car.speed = 0;
+            p1.car.boost = 100;
+            p1.car.lap = 1;
+            p1.car.along = 140;
+            p1.car.lastAlong = 140;
+            p1.car.totalProgress = 140;
+            p1.car.finished = false;
+
+            // If 2P mode is active, put P2 in a car on the grid too
+            if (twoPlayerMode) {
+                if (!p2.car) {
+                    p2.car = cars[1];
+                }
+                p2.car.x = 140;
+                p2.car.y = 75;
+                p2.car.angle = 0;
+                p2.car.speed = 0;
+                p2.car.boost = 100;
+                p2.car.lap = 1;
+                p2.car.along = 140;
+                p2.car.lastAlong = 140;
+                p2.car.totalProgress = 140;
+                p2.car.finished = false;
+            }
+
+            // Reset NPCs on starting grid
+            const npcGrid = [
+                { along: 220, lat: -80, skill: 0.92 },
+                { along: 220, lat: 0,   skill: 0.98 },
+                { along: 220, lat: 80,  skill: 1.03 }
+            ];
+            npcs.forEach((npc, idx) => {
+                const slot = npcGrid[idx] || { along: 220, lat: 0, skill: 0.96 };
+                const seg = trackSegments[0];
+                const rx = -Math.sin(seg.heading);
+                const ry = Math.cos(seg.heading);
+                npc.x = seg.a.x + Math.cos(seg.heading) * slot.along + rx * slot.lat;
+                npc.y = seg.a.y + Math.sin(seg.heading) * slot.along + ry * slot.lat;
+                npc.angle = seg.heading;
+                npc.speed = 0;
+                npc.lap = 1;
+                npc.along = slot.along;
+                npc.lastAlong = slot.along;
+                npc.totalProgress = slot.along;
+                npc.targetLateral = slot.lat;
+                npc.skillMult = slot.skill;
+                npc.finished = false;
+            });
+
+            document.getElementById('finishModal').classList.add('hidden');
+            document.getElementById('finishModal').classList.remove('flex');
+            showToast('3-Lap Circuit Race Started! Get ready...');
+        }
+
+        // =========================================================
+        // 5. INPUT HANDLING (WASD FOR P1, ARROWS FOR P2)
+        // =========================================================
+        const keys = {};
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash'].includes(e.code)) {
+                e.preventDefault();
+            }
+            sound.unlock();
+
+            if (!keys[e.code]) {
+                keys[e.code] = true;
+
+                // Player 1 Enter/Exit Car (E)
+                if (e.code === 'KeyE') {
+                    toggleEnterExit(p1);
+                }
+
+                // Player 2 Enter/Exit Car (Enter or Slash)
+                if (e.code === 'Enter' || e.code === 'Slash') {
+                    if (twoPlayerMode) {
+                        toggleEnterExit(p2);
+                    }
+                }
+
+                // Start Race (R)
+                if (e.code === 'KeyR') {
+                    startRace();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // Quick touch buttons
+        document.querySelectorAll('.touch-pad[data-hold]').forEach(btn => {
+            const code = btn.dataset.hold;
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                sound.unlock();
+                keys[code] = true;
+                btn.classList.add('active');
+            });
+            const off = () => {
+                keys[code] = false;
+                btn.classList.remove('active');
+            };
+            btn.addEventListener('pointerup', off);
+            btn.addEventListener('pointerleave', off);
+            btn.addEventListener('pointercancel', off);
+        });
+
+        document.getElementById('quickP1ActionBtn').addEventListener('click', () => {
+            sound.unlock();
+            toggleEnterExit(p1);
+        });
+
+        function findNearestCar(x, y, maxDist = 115) {
+            let best = null;
+            let bestD = maxDist;
+            for (const c of cars) {
+                // Avoid entering a car already occupied by the other player
+                if (c === p1.car || c === p2.car) continue;
+                const d = Math.hypot(c.x - x, c.y - y);
+                if (d < bestD) {
+                    bestD = d;
+                    best = c;
+                }
+            }
+            return best;
+        }
+
+        function toggleEnterExit(plr) {
+            if (plr.car) {
+                // Exit car safely onto road beside vehicle
+                const exitAngle = plr.angle - Math.PI / 2;
+                plr.x = plr.car.x + Math.cos(exitAngle) * 45;
+                plr.y = plr.car.y + Math.sin(exitAngle) * 45;
+                plr.angle = plr.car.angle;
+                plr.speed = 0;
+                plr.car.speed = 0;
+                plr.car = null;
+                sound.playAction(false);
+                showToast(`${plr.name} stepped out on foot`);
+            } else {
+                const nearby = findNearestCar(plr.x, plr.y);
+                if (nearby) {
+                    plr.car = nearby;
+                    plr.x = nearby.x;
+                    plr.y = nearby.y;
+                    plr.angle = nearby.angle;
+                    sound.playAction(true);
+                    showToast(`${plr.name} entered ${nearby.name}`);
+                } else {
+                    showToast(`Walk closer to a parked car to enter!`);
+                }
+            }
+        }
+
+        // =========================================================
+        // 6. SIMULATION & PROGRESS TRACKING
+        // =========================================================
+        let p1StepTimer = 0;
+        let p2StepTimer = 0;
+
+        function updateProgressAlongTrack(entity) {
+            const proj = projectOntoTrack(entity.x, entity.y);
+            let delta = proj.along - entity.lastAlong;
+
+            // Handle wrap-around across start/finish line
+            if (delta < -totalTrackLength * 0.5) {
+                delta += totalTrackLength;
+                if (race.active && race.countdown <= 0) {
+                    entity.lap += 1;
+                    if (entity.lap > TOTAL_LAPS && !entity.finished) {
+                        entity.finished = true;
+                        entity.finishTime = race.elapsed;
+                        sound.playTone(880, 0.28, 'triangle');
+                    }
+                }
+            } else if (delta > totalTrackLength * 0.5) {
+                delta -= totalTrackLength;
+            }
+
+            entity.along = proj.along;
+            entity.lastAlong = proj.along;
+            entity.totalProgress = Math.max(0, entity.totalProgress + delta);
+        }
+
+        function updatePlayerControls(plr, controls, dt) {
+            const canMove = !race.active || race.countdown <= 0;
+
+            if (plr.car) {
+                // DRIVING MODE
+                const car = plr.car;
+                let throttle = 0;
+                let steerInput = 0;
+
+                if (canMove) {
+                    if (keys[controls.up]) throttle += 1;
+                    if (keys[controls.down]) throttle -= 0.65;
+                    if (keys[controls.left]) steerInput -= 1;
+                    if (keys[controls.right]) steerInput += 1;
+                }
+
+                const boosting = canMove && keys[controls.boost] && car.boost > 2 && throttle > 0;
+                if (boosting) {
+                    car.boost = Math.max(0, car.boost - 28 * dt);
+                } else {
+                    car.boost = Math.min(100, car.boost + 14 * dt);
+                }
+
+                const maxSpd = car.topSpeed * (boosting ? 1.32 : 1.0);
+                const accelRate = car.accel * (boosting ? 1.45 : 1.0);
+
+                if (throttle > 0) {
+                    car.speed += accelRate * dt;
+                } else if (throttle < 0) {
+                    car.speed += accelRate * 1.15 * throttle * dt;
+                } else {
+                    // Rolling drag
+                    car.speed *= Math.pow(0.28, dt);
+                }
+
+                car.speed = Math.max(-maxSpd * 0.35, Math.min(maxSpd, car.speed));
+
+                if (Math.abs(car.speed) > 8) {
+                    const dir = car.speed >= 0 ? 1 : -1;
+                    car.angle += steerInput * car.steer * dir * dt;
+                }
+
+                car.x += Math.cos(car.angle) * car.speed * dt;
+                car.y += Math.sin(car.angle) * car.speed * dt;
+
+                plr.x = car.x;
+                plr.y = car.y;
+                plr.angle = car.angle;
+                plr.speed = car.speed;
+                plr.lap = car.lap;
+                plr.totalProgress = car.totalProgress;
+                plr.finished = car.finished;
+
+                updateProgressAlongTrack(car);
+                plr.lap = car.lap;
+                plr.totalProgress = car.totalProgress;
+                plr.finished = car.finished;
+
+                if (plr.playerNum === 1) {
+                    sound.updateEngine(true, Math.abs(car.speed) / car.topSpeed, boosting);
+                }
+            } else {
+                // WALKING ON FOOT MODE (Forward-looking perspective: Up/Down walks forward/back, Left/Right turns)
+                let walkDir = 0;
+                let turnDir = 0;
+
+                if (canMove) {
+                    if (keys[controls.up]) walkDir += 1;
+                    if (keys[controls.down]) walkDir -= 0.7;
+                    if (keys[controls.left]) turnDir -= 1;
+                    if (keys[controls.right]) turnDir += 1;
+                }
+
+                const sprinting = canMove && keys[controls.boost] && plr.stamina > 3 && walkDir > 0;
+                if (sprinting) {
+                    plr.stamina = Math.max(0, plr.stamina - 22 * dt);
+                } else {
+                    plr.stamina = Math.min(100, plr.stamina + 16 * dt);
+                }
+
+                plr.angle += turnDir * 2.55 * dt;
+                const moveSpeed = walkDir * (sprinting ? 115 : 68);
+                plr.speed = moveSpeed;
+
+                plr.x += Math.cos(plr.angle) * moveSpeed * dt;
+                plr.y += Math.sin(plr.angle) * moveSpeed * dt;
+
+                if (Math.abs(moveSpeed) > 5) {
+                    plr.walkPhase += dt * (sprinting ? 14 : 9);
+                    if (plr.playerNum === 1) {
+                        p1StepTimer -= dt;
+                        if (p1StepTimer <= 0) {
+                            sound.playStep();
+                            p1StepTimer = sprinting ? 0.25 : 0.38;
+                        }
+                    } else {
+                        p2StepTimer -= dt;
+                        if (p2StepTimer <= 0) {
+                            sound.playStep();
+                            p2StepTimer = sprinting ? 0.25 : 0.38;
+                        }
+                    }
+                } else {
+                    plr.walkPhase = 0;
+                }
+
+                updateProgressAlongTrack(plr);
+
+                if (plr.playerNum === 1) {
+                    sound.updateEngine(false, 0, false);
+                }
+            }
+        }
+
+        function updateNpcs(dt) {
+            if (race.active && race.countdown > 0) return;
+
+            npcs.forEach(npc => {
+                npc.aiTimer -= dt;
+                if (npc.aiTimer <= 0) {
+                    npc.aiTimer = 1.6 + Math.random() * 2.2;
+                    // Pick a new lane/lateral line for overtaking
+                    npc.targetLateral = (Math.random() - 0.5) * (ROAD_HALF_WIDTH * 1.15);
+                }
+
+                const proj = projectOntoTrack(npc.x, npc.y);
+                const lookAheadDist = (proj.along + 150) % totalTrackLength;
+                let targetSeg = trackSegments[0];
+                for (const s of trackSegments) {
+                    if (lookAheadDist >= s.startDist && lookAheadDist <= s.startDist + s.len) {
+                        targetSeg = s;
+                        break;
+                    }
+                }
+                const localT = (lookAheadDist - targetSeg.startDist) / (targetSeg.len || 1);
+                const rx = -Math.sin(targetSeg.heading);
+                const ry = Math.cos(targetSeg.heading);
+
+                const aimX = targetSeg.a.x + (targetSeg.b.x - targetSeg.a.x) * localT + rx * npc.targetLateral;
+                const aimY = targetSeg.a.y + (targetSeg.b.y - targetSeg.a.y) * localT + ry * npc.targetLateral;
+
+                const desiredAngle = Math.atan2(aimY - npc.y, aimX - npc.x);
+                let diff = desiredAngle - npc.angle;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+
+                npc.angle += Math.sign(diff) * Math.min(Math.abs(diff), npc.steer * dt);
+
+                const desiredSpeed = race.active
+                    ? npc.topSpeed * npc.skillMult
+                    : 145 * npc.skillMult;
+
+                npc.speed += (desiredSpeed - npc.speed) * 2.2 * dt;
+                npc.x += Math.cos(npc.angle) * npc.speed * dt;
+                npc.y += Math.sin(npc.angle) * npc.speed * dt;
+
+                updateProgressAlongTrack(npc);
+            });
+        }
+
+        // =========================================================
+        // 7. FORWARD-LOOKING 2.5D / PSEUDO-3D PERSPECTIVE RENDERER
+        // =========================================================
+        /**
+         * Renders a true forward-looking perspective view down the street/track ahead
+         * from the observer's (x, y, angle) viewpoint (NOT top-down bird's-eye).
+         */
+        function renderForwardView(canvas, observer, isDriving) {
+            const ctx = canvas.getContext('2d');
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const targetW = Math.max(1, Math.floor(rect.width * dpr));
+            const targetH = Math.max(1, Math.floor(rect.height * dpr));
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+
+            const w = rect.width;
+            const h = rect.height;
+            ctx.save();
+            ctx.scale(dpr, dpr);
+
+            // Subtle walking bob or driving speed vibration
+            const bobY = !isDriving
+                ? Math.sin(observer.walkPhase * 2) * 3.5
+                : (Math.abs(observer.speed) > 120 ? (Math.random() - 0.5) * 1.6 : 0);
+
+            const horizonY = h * 0.44 + bobY;
+
+            // 1. Sky & Distant City Horizon Gradient
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+            skyGrad.addColorStop(0, '#050914');
+            skyGrad.addColorStop(0.65, '#0f1d38');
+            skyGrad.addColorStop(1, '#1e3a5f');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, horizonY + 2);
+
+            // Distant Skyline Silhouettes along Horizon
+            ctx.fillStyle = '#0b1324';
+            const skyTurnShift = Math.cos(observer.angle) * 60 + Math.sin(observer.angle) * 60;
+            for (let i = -4; i <= 12; i++) {
+                const bx = i * 95 - ((skyTurnShift % 95) + 95) % 95;
+                const bw = 62 + (Math.abs(i * 19) % 32);
+                const bh = 22 + (Math.abs(i * 29) % 42);
+                ctx.fillRect(bx, horizonY - bh, bw, bh);
+            }
+
+            // 2. Ground Plane below Horizon
+            const groundGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+            groundGrad.addColorStop(0, '#0f291e');
+            groundGrad.addColorStop(1, '#143828');
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, horizonY, w, h - horizonY);
+
+            // Forward & Right vectors of observer
+            const fx = Math.cos(observer.angle);
+            const fy = Math.sin(observer.angle);
+            const rx = -fy;
+            const ry = fx;
+
+            // Perspective projection helper:
+            // Converts world point (wx, wy) into screen (sx, sy, scale) looking forward along (fx, fy)
+            const fovScale = Math.min(w, h) * 0.68;
+            const camHeight = isDriving ? 46 : 36;
+            const nearPlane = 18;
+            const farPlane = 1350;
+
+            function projectWorldPoint(wx, wy, zHeight = 0) {
+                const dx = wx - observer.x;
+                const dy = wy - observer.y;
+                const forwardDist = dx * fx + dy * fy;
+                const lateralDist = dx * rx + dy * ry;
+
+                if (forwardDist <= nearPlane || forwardDist > farPlane) {
+                    return null;
+                }
+
+                const scale = fovScale / forwardDist;
+                const sx = w * 0.5 + lateralDist * scale;
+                const sy = horizonY + (camHeight - zHeight) * scale;
+                return { sx, sy, scale, depth: forwardDist };
+            }
+
+            // 3. Forward Road Ribbon / Track Slices rushing toward viewer
+            const numSlices = 56;
+            let prevRibbon = null;
+
+            for (let s = numSlices; s >= 1; s--) {
+                const depthRatio = Math.pow(s / numSlices, 1.55);
+                const distAhead = nearPlane + depthRatio * (farPlane - nearPlane);
+                const sampleX = observer.x + fx * distAhead;
+                const sampleY = observer.y + fy * distAhead;
+
+                const projTrack = projectOntoTrack(sampleX, sampleY);
+                // Road center offset in observer's lateral space
+                const roadCenterLat = -projTrack.lateral;
+                const scale = fovScale / distAhead;
+                const centerX = w * 0.5 + roadCenterLat * scale;
+                const yPos = horizonY + camHeight * scale;
+                const halfRoadPx = ROAD_HALF_WIDTH * scale;
+
+                const onRoad = projTrack.distFromCenter <= ROAD_HALF_WIDTH + 90;
+                const stripePhase = Math.floor(distAhead / 75);
+
+                if (onRoad) {
+                    // Grass/Shoulder strip
+                    ctx.fillStyle = stripePhase % 2 === 0 ? '#14532d' : '#166534';
+                    ctx.fillRect(0, yPos - 2, w, Math.max(2, (h - yPos) * 0.08 + 2));
+
+                    // Red/White Curbs on Road Edges
+                    const curbW = Math.max(2, halfRoadPx * 0.08);
+                    ctx.fillStyle = stripePhase % 2 === 0 ? '#ef4444' : '#f8fafc';
+                    ctx.fillRect(centerX - halfRoadPx - curbW, yPos - 1, curbW, Math.max(2, scale * 18));
+                    ctx.fillRect(centerX + halfRoadPx, yPos - 1, curbW, Math.max(2, scale * 18));
+
+                    // Asphalt Surface
+                    ctx.fillStyle = stripePhase % 2 === 0 ? '#1e293b' : '#243044';
+                    ctx.fillRect(centerX - halfRoadPx, yPos - 1, halfRoadPx * 2, Math.max(2, scale * 18));
+
+                    // Center Dashed Lane Divider
+                    if (stripePhase % 2 === 0) {
+                        const dashW = Math.max(1.5, halfRoadPx * 0.045);
+                        ctx.fillStyle = 'rgba(250, 204, 21, 0.75)';
+                        ctx.fillRect(centerX - dashW * 0.5, yPos - 1, dashW, Math.max(2, scale * 14));
+                    }
+                }
+                prevRibbon = { centerX, yPos, halfRoadPx };
+            }
+            void prevRibbon;
+
+            // 4. Depth-Sorted 3D-Illusion Objects (Parked Cars, NPC Racers, Other Player, Buildings & Trees)
+            const renderables = [];
+
+            // Parked cars
+            cars.forEach(c => {
+                if (c === observer.car) return;
+                const p = projectWorldPoint(c.x, c.y, 0);
+                if (p) {
+                    renderables.push({
+                        depth: p.depth,
+                        draw: () => drawPerspectiveCar(ctx, p.sx, p.sy, p.scale, c.color, c.name, c.angle - observer.angle)
+                    });
+                }
+            });
+
+            // NPC racers
+            npcs.forEach(npc => {
+                const p = projectWorldPoint(npc.x, npc.y, 0);
+                if (p) {
+                    renderables.push({
+                        depth: p.depth,
+                        draw: () => drawPerspectiveCar(ctx, p.sx, p.sy, p.scale, npc.color, `${npc.name} (L${npc.lap})`, npc.angle - observer.angle)
+                    });
+                }
+            });
+
+            // Other player (P2 visible to P1, or P1 visible to P2 in 2P mode)
+            const otherPlr = observer.playerNum === 1 ? p2 : p1;
+            if (twoPlayerMode) {
+                const p = projectWorldPoint(otherPlr.x, otherPlr.y, 0);
+                if (p) {
+                    if (otherPlr.car) {
+                        renderables.push({
+                            depth: p.depth,
+                            draw: () => drawPerspectiveCar(ctx, p.sx, p.sy, p.scale, otherPlr.car.color, otherPlr.name, otherPlr.angle - observer.angle)
+                        });
+                    } else {
+                        renderables.push({
+                            depth: p.depth,
+                            draw: () => drawPerspectiveWalker(ctx, p.sx, p.sy, p.scale, otherPlr.name, otherPlr.playerNum === 1 ? '#38bdf8' : '#fbbf24')
+                        });
+                    }
+                }
+            }
+
+            // Roadside buildings & trees
+            WORLD_PROPS.forEach(prop => {
+                const p = projectWorldPoint(prop.x, prop.y, 0);
+                if (p) {
+                    renderables.push({
+                        depth: p.depth,
+                        draw: () => drawPerspectiveProp(ctx, p.sx, p.sy, p.scale, prop)
+                    });
+                }
+            });
+
+            // Sort far-to-near (painter's algorithm)
+            renderables.sort((a, b) => b.depth - a.depth);
+            renderables.forEach(item => item.draw());
+
+            // 5. Forward-Looking Hood / Hands Overlay at Bottom of Frame
+            if (isDriving) {
+                drawForwardCarHood(ctx, w, h, observer.car.color, Math.abs(observer.speed) / observer.car.topSpeed);
+            } else {
+                drawForwardWalkingHands(ctx, w, h, observer.walkPhase);
+            }
+
+            ctx.restore();
+        }
+
+        function drawPerspectiveCar(ctx, sx, sy, scale, color, label, relAngle) {
+            const carW = Math.max(12, 64 * scale);
+            const carH = Math.max(8, 36 * scale);
+            const yawShift = Math.sin(relAngle) * carW * 0.28;
+
+            ctx.save();
+            // Ground shadow
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(sx + yawShift * 0.4, sy + 2, carW * 0.58, carH * 0.22, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Rear / angled body
+            const topY = sy - carH;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.roundRect(sx - carW * 0.5 + yawShift, topY, carW, carH, Math.max(3, 7 * scale));
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = Math.max(1, 1.5 * scale);
+            ctx.stroke();
+
+            // Cabin / Rear Windshield
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(sx - carW * 0.36 + yawShift, topY + carH * 0.16, carW * 0.72, carH * 0.42, Math.max(2, 4 * scale));
+            ctx.fill();
+
+            // Taillights
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(sx - carW * 0.42 + yawShift, topY + carH * 0.68, carW * 0.22, Math.max(2, carH * 0.16));
+            ctx.fillRect(sx + carW * 0.20 + yawShift, topY + carH * 0.68, carW * 0.22, Math.max(2, carH * 0.16));
+
+            // Tires
+            ctx.fillStyle = '#090d16';
+            const tireW = Math.max(2, carW * 0.16);
+            const tireH = Math.max(3, carH * 0.34);
+            ctx.fillRect(sx - carW * 0.52 + yawShift, sy - tireH * 0.7, tireW, tireH);
+            ctx.fillRect(sx + carW * 0.52 - tireW + yawShift, sy - tireH * 0.7, tireW, tireH);
+
+            // Overhead tag when close enough
+            if (scale > 0.14) {
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = `800 ${Math.max(9, Math.round(11 * scale * 2.2))}px "JetBrains Mono", monospace`;
+                ctx.textAlign = 'center';
+                ctx.fillText(label, sx + yawShift, topY - 6);
+            }
+
+            ctx.restore();
+        }
+
+        function drawPerspectiveWalker(ctx, sx, sy, scale, label, shirtColor) {
+            const hPx = Math.max(14, 54 * scale);
+            const wPx = Math.max(6, 18 * scale);
+
+            ctx.save();
+            // Torso
+            ctx.fillStyle = shirtColor;
+            ctx.beginPath();
+            ctx.roundRect(sx - wPx * 0.5, sy - hPx * 0.75, wPx, hPx * 0.45, 4);
+            ctx.fill();
+
+            // Head
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(sx, sy - hPx * 0.88, Math.max(3, wPx * 0.38), 0, Math.PI * 2);
+            ctx.fill();
+
+            if (scale > 0.14) {
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = 'bold 10px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(label, sx, sy - hPx - 6);
+            }
+            ctx.restore();
+        }
+
+        function drawPerspectiveProp(ctx, sx, sy, scale, prop) {
+            if (prop.kind === 'tree') {
+                const trunkH = Math.max(6, 24 * scale);
+                const crownR = Math.max(5, 26 * scale);
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(sx - crownR * 0.18, sy - trunkH, crownR * 0.36, trunkH);
+
+                ctx.fillStyle = '#15803d';
+                ctx.beginPath();
+                ctx.arc(sx, sy - trunkH - crownR * 0.5, crownR, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#22c55e';
+                ctx.beginPath();
+                ctx.arc(sx - crownR * 0.2, sy - trunkH - crownR * 0.7, crownR * 0.72, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                const bw = Math.max(14, 95 * scale);
+                const bh = Math.max(24, prop.height * scale);
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(sx - bw * 0.5, sy - bh, bw, bh);
+                ctx.strokeStyle = prop.color;
+                ctx.lineWidth = Math.max(1, 2 * scale);
+                ctx.strokeRect(sx - bw * 0.5, sy - bh, bw, bh);
+
+                // Lit windows
+                ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+                const cols = Math.max(2, Math.floor(bw / 16));
+                const rows = Math.max(2, Math.floor(bh / 22));
+                for (let r = 1; r < rows; r++) {
+                    for (let c = 1; c < cols; c++) {
+                        ctx.fillRect(sx - bw * 0.5 + c * (bw / cols) - 2, sy - bh + r * (bh / rows), 4, 6);
+                    }
+                }
+            }
+        }
+
+        function drawForwardCarHood(ctx, w, h, carColor, speedRatio) {
+            ctx.save();
+            // Sleek forward-looking hood & windshield frame at bottom of screen
+            const hoodTop = h - Math.min(95, h * 0.16);
+            const grad = ctx.createLinearGradient(0, hoodTop, 0, h);
+            grad.addColorStop(0, carColor);
+            grad.addColorStop(1, '#090d16');
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.14, h);
+            ctx.lineTo(w * 0.28, hoodTop);
+            ctx.lineTo(w * 0.72, hoodTop);
+            ctx.lineTo(w * 0.86, h);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Center racing stripe on hood
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.fillRect(w * 0.47, hoodTop, w * 0.06, h - hoodTop);
+
+            // Speed lines on edges when going fast
+            if (speedRatio > 0.65) {
+                ctx.strokeStyle = `rgba(224, 242, 254, ${(speedRatio - 0.65) * 0.7})`;
+                ctx.lineWidth = 2;
+                for (let i = 0; i < 6; i++) {
+                    const yLine = h * 0.25 + i * (h * 0.11);
+                    ctx.beginPath();
+                    ctx.moveTo(0, yLine);
+                    ctx.lineTo(w * 0.14, yLine + 12);
+                    ctx.moveTo(w, yLine);
+                    ctx.lineTo(w * 0.86, yLine + 12);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawForwardWalkingHands(ctx, w, h, walkPhase) {
+            const swingX = Math.cos(walkPhase) * 14;
+            const swingY = Math.abs(Math.sin(walkPhase)) * 10;
+
+            ctx.save();
+            ctx.fillStyle = '#fde68a';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+
+            // Left hand swinging forward
+            ctx.beginPath();
+            ctx.ellipse(w * 0.34 + swingX, h - 22 - swingY, 14, 10, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Right hand swinging opposite
+            ctx.beginPath();
+            ctx.ellipse(w * 0.66 - swingX, h - 22 - (10 - swingY), 14, 10, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // =========================================================
+        // 8. HUD & LIVE RACE STANDINGS
+        // =========================================================
+        function updatePlayerHud(plr, prefix) {
+            const driving = Boolean(plr.car);
+            const badge = document.getElementById(`${prefix}ModeBadge`);
+            const carLabel = document.getElementById(`${prefix}CarLabel`);
+            const meterLabel = document.getElementById(`${prefix}MeterLabel`);
+            const speedVal = document.getElementById(`${prefix}SpeedVal`);
+            const speedUnit = document.getElementById(`${prefix}SpeedUnit`);
+            const boostVal = document.getElementById(`${prefix}BoostVal`);
+            const boostBar = document.getElementById(`${prefix}BoostBar`);
+
+            if (driving) {
+                badge.className = 'px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-extrabold';
+                badge.textContent = '🏎️ DRIVING';
+                carLabel.textContent = plr.car.name;
+                meterLabel.textContent = 'SPEED';
+                speedVal.textContent = Math.round(Math.abs(plr.speed) * 0.72);
+                speedUnit.textContent = 'KM/H';
+                const bPct = Math.round(plr.car.boost);
+                boostVal.textContent = `${bPct}%`;
+                boostBar.style.width = `${bPct}%`;
+            } else {
+                badge.className = 'px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold';
+                badge.textContent = '🚶 ON FOOT';
+                carLabel.textContent = 'Walking';
+                meterLabel.textContent = 'WALK PACE';
+                speedVal.textContent = Math.round(Math.abs(plr.speed) * 0.12);
+                speedUnit.textContent = 'KM/H';
+                const sPct = Math.round(plr.stamina);
+                boostVal.textContent = `${sPct}%`;
+                boostBar.style.width = `${sPct}%`;
+            }
+
+            // Context prompt if near a car on foot
+            const promptEl = document.getElementById(`${prefix}Prompt`);
+            const promptText = document.getElementById(`${prefix}PromptText`);
+            if (!driving) {
+                const near = findNearestCar(plr.x, plr.y);
+                if (near) {
+                    promptText.textContent = `Enter ${near.name}`;
+                    promptEl.classList.remove('hidden');
+                } else {
+                    promptEl.classList.add('hidden');
+                }
+            } else {
+                promptEl.classList.add('hidden');
+            }
+        }
+
+        function updateStandingsAndRace() {
+            const contenders = [p1];
+            if (twoPlayerMode) contenders.push(p2);
+            npcs.forEach(n => contenders.push(n));
+
+            contenders.sort((a, b) => {
+                if (a.finished && b.finished) return a.finishTime - b.finishTime;
+                if (a.finished) return -1;
+                if (b.finished) return 1;
+                return b.totalProgress - a.totalProgress;
+            });
+
+            const ordinals = ['1st', '2nd', '3rd', '4th', '5th'];
+            const listEl = document.getElementById('standingsList');
+            listEl.innerHTML = '';
+
+            contenders.forEach((c, idx) => {
+                const rankLabel = ordinals[idx] || `${idx + 1}th`;
+                if (c.playerNum === 1) {
+                    document.getElementById('p1PosText').innerHTML = `${rankLabel}<span class="text-xs text-slate-400">/${contenders.length}</span>`;
+                    document.getElementById('p1LapText').innerHTML = `${Math.min(c.lap, TOTAL_LAPS)}<span class="text-xs text-slate-400">/${TOTAL_LAPS}</span>`;
+                    document.getElementById('p1TimeText').textContent = `${race.elapsed.toFixed(2)}s`;
+                } else if (c.playerNum === 2) {
+                    document.getElementById('p2PosText').innerHTML = `${rankLabel}<span class="text-xs text-slate-400">/${contenders.length}</span>`;
+                    document.getElementById('p2LapText').innerHTML = `${Math.min(c.lap, TOTAL_LAPS)}<span class="text-xs text-slate-400">/${TOTAL_LAPS}</span>`;
+                    document.getElementById('p2TimeText').textContent = `${race.elapsed.toFixed(2)}s`;
+                }
+
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2';
+                const highlight = c.isPlayer ? 'text-sky-300 font-extrabold' : 'text-slate-300';
+                row.innerHTML = `<span class="${highlight}">${rankLabel} ${c.name}</span><span class="text-slate-400">L${Math.min(c.lap, TOTAL_LAPS)}</span>`;
+                listEl.appendChild(row);
+            });
+
+            if (race.active) {
+                if (race.countdown > 0) {
+                    document.getElementById('raceStateLabel').textContent = `START IN ${Math.ceil(race.countdown)}`;
+                } else {
+                    document.getElementById('raceStateLabel').textContent = 'RACE LIVE';
+                }
+
+                // Finish modal once P1 (or both players in 2P mode) finishes all 3 laps
+                const playersDone = twoPlayerMode ? (p1.finished && p2.finished) : p1.finished;
+                if (playersDone) {
+                    race.active = false;
+                    document.getElementById('raceStateLabel').textContent = 'FINISHED';
+                    const finishList = document.getElementById('finishStandings');
+                    finishList.innerHTML = '';
+                    contenders.forEach((c, idx) => {
+                        const div = document.createElement('div');
+                        div.className = 'flex items-center justify-between py-1 border-b border-slate-800/70 last:border-0';
+                        div.innerHTML = `<span class="${c.isPlayer ? 'text-sky-300 font-extrabold' : 'text-slate-200'}">${ordinals[idx] || (idx + 1)} · ${c.name}</span><span class="text-emerald-300">${c.finished ? c.finishTime.toFixed(2) + 's' : 'Racing'}</span>`;
+                        finishList.appendChild(div);
+                    });
+                    const modal = document.getElementById('finishModal');
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                }
+            } else {
+                document.getElementById('raceStateLabel').textContent = 'FREE ROAM';
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(text) {
+            const el = document.getElementById('toastMsg');
+            el.textContent = text;
+            el.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2100);
+        }
+
+        // =========================================================
+        // 9. UI CONTROLS & MAIN 60FPS LOOP
+        // =========================================================
+        document.getElementById('toggle2pBtn').addEventListener('click', (e) => {
+            sound.unlock();
+            twoPlayerMode = !twoPlayerMode;
+            const p1Box = document.getElementById('p1ViewportBox');
+            const p2Box = document.getElementById('p2ViewportBox');
+
+            if (twoPlayerMode) {
+                e.currentTarget.textContent = '👥 2P Split: ON';
+                e.currentTarget.className = 'px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition cursor-pointer';
+                p1Box.className = 'relative w-full h-1/2 md:w-1/2 md:h-full overflow-hidden border-slate-800';
+                p2Box.classList.remove('hidden');
+                showToast('2-Player Dual Mode ON! P1: WASD | P2: Arrows');
+            } else {
+                e.currentTarget.textContent = '👥 2P Split: OFF';
+                e.currentTarget.className = 'px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold transition cursor-pointer';
+                p1Box.className = 'relative w-full h-full overflow-hidden border-slate-800';
+                p2Box.classList.add('hidden');
+                showToast('Solo + NPC Mode ON');
+            }
+        });
+
+        document.getElementById('startRaceBtn').addEventListener('click', startRace);
+        document.getElementById('restartRaceBtn').addEventListener('click', startRace);
+        document.getElementById('closeFinishBtn').addEventListener('click', () => {
+            document.getElementById('finishModal').classList.add('hidden');
+            document.getElementById('finishModal').classList.remove('flex');
+        });
+
+        document.getElementById('soundBtn').addEventListener('click', (e) => {
+            sound.unlock();
+            sound.muted = !sound.muted;
+            e.currentTarget.textContent = sound.muted ? '🔇' : '🔊';
+        });
+
+        let lastTime = performance.now();
+        function loop(now) {
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            if (race.active && race.countdown > 0) {
+                const prevSec = Math.ceil(race.countdown);
+                race.countdown = Math.max(0, race.countdown - dt);
+                const currSec = Math.ceil(race.countdown);
+                if (currSec < prevSec && currSec > 0) {
+                    sound.playTone(520, 0.14, 'square');
+                } else if (race.countdown === 0) {
+                    sound.playTone(880, 0.26, 'triangle');
+                    showToast('GO! Race against the NPCs!');
+                }
+            } else if (race.active) {
+                race.elapsed += dt;
+            }
+
+            updatePlayerControls(p1, { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'ShiftLeft' }, dt);
+            if (twoPlayerMode) {
+                updatePlayerControls(p2, { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'KeyM' }, dt);
+            }
+            updateNpcs(dt);
+
+            renderForwardView(document.getElementById('p1Canvas'), p1, Boolean(p1.car));
+            if (twoPlayerMode) {
+                renderForwardView(document.getElementById('p2Canvas'), p2, Boolean(p2.car));
+            }
+
+            updatePlayerHud(p1, 'p1');
+            if (twoPlayerMode) {
+                updatePlayerHud(p2, 'p2');
+            }
+            updateStandingsAndRace();
+
+            requestAnimationFrame(loop);
+        }
+
+        window.onload = function() {
+            initEntities();
+            requestAnimationFrame(loop);
+        };
+    </script>
+</body>
+</html>

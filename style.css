@@ -1,0 +1,54 @@
+body {
+  font-family: Arial, sans-serif;
+  text-align: center;
+  background: #7cb9e8;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center; /* vertical */
+  align-items: center;     /* horizontal */
+  min-height: 100vh;
+}
+
+/* Generic subtitle text used in multiple places */
+.subtitle {
+  font-size: 1.2rem;
+  color: #333;
+  margin-top: -1rem;   /* pulls closer to heading */
+  margin-bottom: 1.5rem;
+  }
+
+/* “Bubble” box for round/winner status */
+.status-box {
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  padding: 8px 16px;
+  display: inline-block;
+  margin-bottom: 1rem;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+}
+
+#game {
+  display: flex;
+  justify-content: center;
+  gap: 2rem;
+}
+
+.card {
+  background: #fff;
+  padding: 1rem;
+  border-radius: 12px;
+  width: 220px;
+}
+
+.card img {
+  width: 180px;
+  height: 220px;
+}
+
+/* Utilities used by JS */
+.hidden { display: none; }
+.win { outline: 6px solid rgba(255,215,0,.7); box-shadow: 0 0 18px rgba(255,215,0,.7); }
+.dim { opacity: .6; }
+
